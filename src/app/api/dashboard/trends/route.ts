@@ -6,19 +6,20 @@ import { Exception, Department, Task, Workflow } from "@/models";
 import { subDays, format } from "date-fns";
 
 export async function GET() {
-  const { error } = await requireAuth();
+  const { session, error } = await requireAuth(["Admin", "HR Manager", "Department Manager"]);
   if (error) return error;
 
   await connectDB();
   await ensureSeeded();
 
   const unresolvedStatuses = ["Open", "Investigating", "Action Required", "Awaiting Approval"];
+  const isDeptMgr = session.role === "Department Manager" && session.departmentId;
 
   const [exceptions, departments, tasks, workflows] = await Promise.all([
-    Exception.find().lean(),
-    Department.find().lean(),
-    Task.find().lean(),
-    Workflow.find().lean(),
+    Exception.find(isDeptMgr ? { responsibleDepartmentId: session.departmentId } : {}).lean(),
+    Department.find(isDeptMgr ? { _id: session.departmentId } : {}).lean(),
+    Task.find(isDeptMgr ? { departmentId: session.departmentId } : {}).lean(),
+    Workflow.find(isDeptMgr ? { departmentId: session.departmentId, category: { $ne: "Recruitment Process" } } : {}).lean(),
   ]);
 
   const openExceptions = exceptions.filter((e) => unresolvedStatuses.includes(e.status));

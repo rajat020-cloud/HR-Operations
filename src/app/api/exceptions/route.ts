@@ -6,16 +6,17 @@ import { ensureSeeded } from "@/services/seed-service";
 import { isValidObjectId } from "@/lib/api-utils";
 
 export async function GET(req: NextRequest) {
-  const { session, error } = await requireAuth();
+  const { session, error } = await requireAuth(["Admin", "HR Manager", "Department Manager"]);
   if (error) return error;
 
   await connectDB();
   await ensureSeeded();
 
   const filter: Record<string, unknown> = {};
-  if (session.role === "Employee" && session.employeeId) {
-    filter.affectedEmployeeId = session.employeeId;
-  } else if (session.role === "Department Manager" && session.departmentId) {
+  if (session.role === "Department Manager") {
+    if (!session.departmentId) {
+      return NextResponse.json({ exceptions: [], pagination: { page: 1, limit: 15, total: 0, pages: 1 } });
+    }
     filter.responsibleDepartmentId = session.departmentId;
   }
 

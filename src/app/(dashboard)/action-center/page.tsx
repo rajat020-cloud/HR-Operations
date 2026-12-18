@@ -28,6 +28,7 @@ import { statusBadgeClass, severityBadgeClass } from "@/lib/utils";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { useRealtimeRefresh } from "@/components/shared/RealtimeProvider";
+import { PermissionGuard, usePermissions } from "@/components/shared/PermissionGuard";
 
 interface ApprovalItem {
   _id: string;
@@ -64,8 +65,12 @@ interface AuditItem {
 }
 
 function ActionCenterContent() {
+  const { can, canView } = usePermissions();
+  const canViewIssues = canView("issues");
+  const canViewAudit = can("view_audit_logs");
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") === "approvals" ? "approvals" : "queue";
+  const initialTab =
+    searchParams.get("tab") === "approvals" || !canViewIssues ? "approvals" : "queue";
 
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [exceptions, setExceptions] = useState<ExceptionItem[]>([]);
@@ -92,34 +97,36 @@ function ActionCenterContent() {
     try {
       const [appRes, excRes, audRes] = await Promise.all([
         fetch("/api/approvals"),
-        fetch("/api/exceptions?status=Unresolved&limit=15"),
-        fetch("/api/audit-logs"),
+        canViewIssues ? fetch("/api/exceptions?status=Unresolved&limit=15") : Promise.resolve(null),
+        canViewAudit ? fetch("/api/audit-logs") : Promise.resolve(null),
       ]);
       if (appRes.ok) {
         const d = await appRes.json();
         setApprovals(d.approvals || []);
       }
-      if (excRes.ok) {
+      if (excRes && excRes.ok) {
         const d = await excRes.json();
         setExceptions(d.exceptions || []);
       }
-      if (audRes.ok) {
+      if (audRes && audRes.ok) {
         const d = await audRes.json();
         setAuditLogs(d.logs || []);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canViewIssues, canViewAudit]);
 
   useEffect(() => {
     let cancelled = false;
     Promise.all([
       fetch("/api/approvals").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/exceptions?status=Unresolved&limit=15").then((r) =>
-        r.ok ? r.json() : null
-      ),
-      fetch("/api/audit-logs").then((r) => (r.ok ? r.json() : null)),
+      canViewIssues
+        ? fetch("/api/exceptions?status=Unresolved&limit=15").then((r) => (r.ok ? r.json() : null))
+        : Promise.resolve(null),
+      canViewAudit
+        ? fetch("/api/audit-logs").then((r) => (r.ok ? r.json() : null))
+        : Promise.resolve(null),
     ])
       .then(([appD, excD, audD]) => {
         if (cancelled) return;
@@ -133,7 +140,7 @@ function ActionCenterContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canViewIssues, canViewAudit]);
 
   useRealtimeRefresh(() => {
     loadData();
@@ -303,20 +310,24 @@ function ActionCenterContent() {
         >
           Approvals ({pendingApprovals.length} pending)
         </Button>
-        <Button
-          size="sm"
-          variant={activeTab === "queue" ? "primary" : "outline"}
-          onClick={() => setActiveTab("queue")}
-        >
-          Tasks to Follow Up ({exceptions.length})
-        </Button>
-        <Button
-          size="sm"
-          variant={activeTab === "audit" ? "primary" : "outline"}
-          onClick={() => setActiveTab("audit")}
-        >
-          Activity History ({auditLogs.length})
-        </Button>
+        <PermissionGuard section="issues">
+          <Button
+            size="sm"
+            variant={activeTab === "queue" ? "primary" : "outline"}
+            onClick={() => setActiveTab("queue")}
+          >
+            Tasks to Follow Up ({exceptions.length})
+          </Button>
+        </PermissionGuard>
+        <PermissionGuard action="view_audit_logs">
+          <Button
+            size="sm"
+            variant={activeTab === "audit" ? "primary" : "outline"}
+            onClick={() => setActiveTab("audit")}
+          >
+            Activity History ({auditLogs.length})
+          </Button>
+        </PermissionGuard>
       </div>
 
       {activeTab === "approvals" && (
@@ -356,28 +367,30 @@ function ActionCenterContent() {
                     </div>
                   </div>
                   {app.status === "Pending" && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        disabled={busyId === app._id}
-                        onClick={() => setConfirmApprove(app)}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busyId === app._id}
-                        onClick={() => {
-                          setRejectReason("");
-                          setRejectModal(app);
-                        }}
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                        Reject
-                      </Button>
-                    </div>
+                    <PermissionGuard action="approve_requests">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          size="sm"
+                          disabled={busyId === app._id}
+                          onClick={() => setConfirmApprove(app)}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === app._id}
+                          onClick={() => {
+                            setRejectReason("");
+                            setRejectModal(app);
+                          }}
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Reject
+                        </Button>
+                      </div>
+                    </PermissionGuard>
                   )}
                 </div>
               ))

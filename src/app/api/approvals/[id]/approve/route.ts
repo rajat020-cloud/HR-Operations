@@ -18,6 +18,17 @@ export async function POST(
   if (!isValidObjectId(id)) return invalidIdResponse("approval");
 
   await connectDB();
+  const existingCheck = await Approval.findById(id).lean();
+  if (!existingCheck) {
+    return NextResponse.json({ error: "Approval not found" }, { status: 404 });
+  }
+  if (existingCheck.requestedById?.toString() === session.userId) {
+    return NextResponse.json(
+      { error: "Forbidden: you cannot approve your own request." },
+      { status: 403 }
+    );
+  }
+
   const body = await req.json().catch(() => ({}));
   const decisionNote = body.note || "Approved via Action Center";
 

@@ -29,6 +29,7 @@ import { statusBadgeClass, severityBadgeClass } from "@/lib/utils";
 import { toast } from "sonner";
 import { format, addDays } from "date-fns";
 import { useRealtimeRefresh } from "@/components/shared/RealtimeProvider";
+import { PermissionGuard, usePermissions } from "@/components/shared/PermissionGuard";
 
 interface WorkflowItem {
   _id: string;
@@ -64,6 +65,8 @@ interface TemplateItem {
 }
 
 function WorkflowsContent() {
+  const { can, canView } = usePermissions();
+  const canManageWf = can("manage_workflows");
   const searchParams = useSearchParams();
   const categoryFilter = searchParams.get("category") || "All";
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
@@ -269,14 +272,18 @@ function WorkflowsContent() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setShowCreateEmp((v) => !v)}>
-            <UserPlus className="h-3.5 w-3.5" />
-            New Employee
-          </Button>
-          <Button size="sm" onClick={() => setShowCreateWf((v) => !v)}>
-            <Plus className="h-3.5 w-3.5" />
-            New Workflow
-          </Button>
+          <PermissionGuard action="manage_employees">
+            <Button variant="outline" size="sm" onClick={() => setShowCreateEmp((v) => !v)}>
+              <UserPlus className="h-3.5 w-3.5" />
+              New Employee
+            </Button>
+          </PermissionGuard>
+          <PermissionGuard action="manage_workflows">
+            <Button size="sm" onClick={() => setShowCreateWf((v) => !v)}>
+              <Plus className="h-3.5 w-3.5" />
+              New Workflow
+            </Button>
+          </PermissionGuard>
         </div>
       </div>
 
@@ -289,13 +296,15 @@ function WorkflowsContent() {
         >
           Active Workflows ({workflows.length})
         </Button>
-        <Button
-          size="sm"
-          variant={activeTab === "templates" ? "primary" : "outline"}
-          onClick={() => setActiveTab("templates")}
-        >
-          Templates ({templates.length})
-        </Button>
+        {canManageWf && (
+          <Button
+            size="sm"
+            variant={activeTab === "templates" ? "primary" : "outline"}
+            onClick={() => setActiveTab("templates")}
+          >
+            Templates ({templates.length})
+          </Button>
+        )}
       </div>
 
       {/* Create Employee Drawer/Card */}
@@ -509,20 +518,24 @@ function WorkflowsContent() {
                         Target: {format(new Date(wf.targetDate), "MMM dd, yyyy")}
                       </span>
                       <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleToggleActive(wf)}
-                          title={wf.status === "Deactivated" ? "Activate" : "Deactivate"}
-                        >
-                          <Power className="h-3.5 w-3.5" />
-                        </Button>
-                        <Link href={`/dependency-map?workflowId=${wf._id}`}>
-                          <Button size="sm" variant="outline">
-                            <Network className="h-3.5 w-3.5" />
-                            Dependency Map
+                        <PermissionGuard action="manage_workflows">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleToggleActive(wf)}
+                            title={wf.status === "Deactivated" ? "Activate" : "Deactivate"}
+                          >
+                            <Power className="h-3.5 w-3.5" />
                           </Button>
-                        </Link>
+                        </PermissionGuard>
+                        {canView("dependencies") && (
+                          <Link href={`/dependency-map?workflowId=${wf._id}`}>
+                            <Button size="sm" variant="outline">
+                              <Network className="h-3.5 w-3.5" />
+                              Dependency Map
+                            </Button>
+                          </Link>
+                        )}
                       </div>
                     </div>
                   </CardContent>

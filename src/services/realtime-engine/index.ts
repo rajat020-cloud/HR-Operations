@@ -8,7 +8,7 @@ export interface PublishEventInput {
   type: RealtimeEventType;
   actorUserId?: string;
   entityId: string;
-  entityType: "Approval" | "Task" | "Workflow" | "Exception" | "Employee" | "Notification";
+  entityType: "Approval" | "Task" | "Workflow" | "Exception" | "Employee" | "Notification" | "User";
   affectedUserIds?: string[];
   affectedRoles?: string[];
   affectedDepartmentId?: string;

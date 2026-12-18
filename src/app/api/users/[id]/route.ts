@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/mongodb";
 import { User, AuditLog } from "@/models";
 import { requireAuth } from "@/lib/permissions";
 import { isValidObjectId, invalidIdResponse, parseJsonBody } from "@/lib/api-utils";
+import { publishRealtimeEvent } from "@/services/realtime-engine";
 
 const patchUserSchema = z.object({
   role: z.enum(["Admin", "HR Manager", "Department Manager", "Employee"]).optional(),
@@ -20,6 +21,13 @@ export async function PATCH(
 
   const { id } = await context.params;
   if (!isValidObjectId(id)) return invalidIdResponse("user");
+
+  if (id === session.userId) {
+    return NextResponse.json(
+      { error: "Administrators cannot modify or deactivate their own role." },
+      { status: 400 }
+    );
+  }
 
   const { data: body, error: jsonErr } = await parseJsonBody(req);
   if (jsonErr) return jsonErr;
@@ -42,6 +50,16 @@ export async function PATCH(
     .lean();
 
   if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+
+  await publishRealtimeEvent({
+    type: "USER_PERMISSIONS_UPDATED",
+    actorUserId: session.userId,
+    entityId: id,
+    entityType: "User",
+    affectedUserIds: [id],
+    affectedRoles: ["Admin"],
+    summaryFields: { role: user.role },
+  });
 
   await AuditLog.create({
     actorId: session.userId,

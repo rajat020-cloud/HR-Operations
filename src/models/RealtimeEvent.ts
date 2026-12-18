@@ -16,7 +16,8 @@ export type RealtimeEventType =
   | "EMPLOYEE_CREATED"
   | "EMPLOYEE_UPDATED"
   | "DOCUMENT_VERIFIED"
-  | "NOTIFICATION_CREATED";
+  | "NOTIFICATION_CREATED"
+  | "USER_PERMISSIONS_UPDATED";
 
 export interface IRealtimeEvent extends Document {
   _id: Types.ObjectId;
@@ -24,7 +25,7 @@ export interface IRealtimeEvent extends Document {
   type: RealtimeEventType;
   actorUserId?: string;
   entityId: string;
-  entityType: "Approval" | "Task" | "Workflow" | "Exception" | "Employee" | "Notification";
+  entityType: "Approval" | "Task" | "Workflow" | "Exception" | "Employee" | "Notification" | "User";
   affectedUserIds: string[];
   affectedRoles: string[];
   affectedDepartmentId?: string;
@@ -54,6 +55,7 @@ const RealtimeEventSchema = new Schema<IRealtimeEvent>(
         "EMPLOYEE_UPDATED",
         "DOCUMENT_VERIFIED",
         "NOTIFICATION_CREATED",
+        "USER_PERMISSIONS_UPDATED",
       ],
       required: true,
     },
@@ -61,7 +63,7 @@ const RealtimeEventSchema = new Schema<IRealtimeEvent>(
     entityId: { type: String, required: true },
     entityType: {
       type: String,
-      enum: ["Approval", "Task", "Workflow", "Exception", "Employee", "Notification"],
+      enum: ["Approval", "Task", "Workflow", "Exception", "Employee", "Notification", "User"],
       required: true,
     },
     affectedUserIds: [{ type: String }],

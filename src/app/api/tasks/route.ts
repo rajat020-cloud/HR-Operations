@@ -16,7 +16,8 @@ export async function GET(req: NextRequest) {
   await connectDB();
   const filter: Record<string, unknown> = {};
 
-  if (session.role === "Employee" && session.employeeId) {
+  if (session.role === "Employee") {
+    if (!session.employeeId) return NextResponse.json({ tasks: [] });
     filter.employeeId = session.employeeId;
   } else if (session.role === "Department Manager" && session.departmentId) {
     filter.departmentId = session.departmentId;

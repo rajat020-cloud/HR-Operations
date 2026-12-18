@@ -17,7 +17,7 @@ export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { error } = await requireAuth();
+  const { session, error } = await requireAuth();
   if (error) return error;
 
   const { id } = await context.params;
@@ -31,6 +31,20 @@ export async function GET(
     .lean();
 
   if (!workflow) return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
+
+  if (
+    session.role === "Employee" &&
+    workflow.employeeId?._id?.toString() !== session.employeeId
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if (
+    session.role === "Department Manager" &&
+    (workflow.category === "Recruitment Process" ||
+      (session.departmentId && workflow.departmentId?._id?.toString() !== session.departmentId))
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const [tasks, dependencies, impact] = await Promise.all([
     Task.find({ workflowId: id }).populate("departmentId", "name code").sort({ orderIndex: 1 }).lean(),

@@ -18,7 +18,7 @@ export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { error } = await requireAuth();
+  const { session, error } = await requireAuth(["Admin", "HR Manager", "Department Manager"]);
   if (error) return error;
 
   const { id } = await context.params;
@@ -35,6 +35,14 @@ export async function GET(
     .lean();
 
   if (!exception) return NextResponse.json({ error: "Exception not found" }, { status: 404 });
+
+  if (
+    session.role === "Department Manager" &&
+    session.departmentId &&
+    exception.responsibleDepartmentId?._id?.toString() !== session.departmentId
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const latestAnalysis = await AIAnalysis.findOne({ exceptionId: id })
     .sort({ createdAt: -1 })

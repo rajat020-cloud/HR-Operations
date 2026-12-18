@@ -14,15 +14,32 @@ export async function GET(req: NextRequest) {
   await connectDB();
   await ensureSeeded();
 
-  const filter: Record<string, unknown> = {};
-  if (session.role === "Employee" && session.employeeId) {
-    filter.employeeId = session.employeeId;
-  } else if (session.role === "Department Manager" && session.departmentId) {
-    filter.departmentId = session.departmentId;
-  }
-
   const status = req.nextUrl.searchParams.get("status");
   const category = req.nextUrl.searchParams.get("category");
+
+  if (
+    category === "Recruitment Process" &&
+    session.role !== "Admin" &&
+    session.role !== "HR Manager"
+  ) {
+    return NextResponse.json(
+      { error: "Forbidden: recruitment records are restricted to HR and Admin roles" },
+      { status: 403 }
+    );
+  }
+
+  const filter: Record<string, unknown> = {};
+  if (session.role === "Employee") {
+    if (!session.employeeId) {
+      return NextResponse.json({ workflows: [] });
+    }
+    filter.employeeId = session.employeeId;
+    filter.category = { $ne: "Recruitment Process" };
+  } else if (session.role === "Department Manager") {
+    if (session.departmentId) filter.departmentId = session.departmentId;
+    filter.category = { $ne: "Recruitment Process" };
+  }
+
   if (status && status !== "All") filter.status = status;
   if (category && category !== "All") filter.category = category;
 
@@ -65,6 +82,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Validation failed", details: parsed.error.flatten().fieldErrors },
       { status: 400 }
+    );
+  }
+
+  if (
+    parsed.data.category === "Recruitment Process" &&
+    session.role !== "Admin" &&
+    session.role !== "HR Manager"
+  ) {
+    return NextResponse.json(
+      { error: "Forbidden: only HR Manager or Admin can create recruitment workflows" },
+      { status: 403 }
     );
   }
 

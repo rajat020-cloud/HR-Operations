@@ -5,14 +5,19 @@ import { ensureSeeded } from "@/services/seed-service";
 import { Department, Exception, Task, Workflow } from "@/models";
 
 export async function GET() {
-  const { error } = await requireAuth();
+  const { session, error } = await requireAuth(["Admin", "HR Manager", "Department Manager"]);
   if (error) return error;
 
   await connectDB();
   await ensureSeeded();
 
+  const deptFilter =
+    session.role === "Department Manager" && session.departmentId
+      ? { _id: session.departmentId }
+      : {};
+
   const [departments, exceptions, tasks, workflows] = await Promise.all([
-    Department.find().lean(),
+    Department.find(deptFilter).lean(),
     Exception.find().lean(),
     Task.find().lean(),
     Workflow.find().lean(),

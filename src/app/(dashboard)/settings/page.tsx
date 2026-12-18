@@ -14,6 +14,7 @@ import {
   Badge,
 } from "@/components/ui";
 import { toast } from "sonner";
+import { PermissionGuard, usePermissions } from "@/components/shared/PermissionGuard";
 
 interface UserRow {
   _id: string;
@@ -29,6 +30,8 @@ interface DepartmentItem {
 }
 
 export default function SettingsPage() {
+  const { can } = usePermissions();
+  const canManageUsers = can("manage_users");
   const [users, setUsers] = useState<UserRow[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [showAdd, setShowAdd] = useState(false);
@@ -58,6 +61,7 @@ export default function SettingsPage() {
   }, [departmentId]);
 
   useEffect(() => {
+    if (!canManageUsers) return;
     let cancelled = false;
     Promise.all([fetch("/api/users"), fetch("/api/departments")])
       .then(async ([uRes, dRes]) => {
@@ -78,7 +82,7 @@ export default function SettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canManageUsers]);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,7 +142,8 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {/* User & Role Management */}
+      {/* User & Role Management (Admin Only) */}
+      <PermissionGuard action="manage_users">
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <div>
@@ -258,7 +263,9 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
+      </PermissionGuard>
 
+      <PermissionGuard section="issues">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -284,6 +291,7 @@ export default function SettingsPage() {
           ))}
         </CardContent>
       </Card>
+      </PermissionGuard>
 
       <Card>
         <CardHeader>

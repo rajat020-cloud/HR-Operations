@@ -5,13 +5,18 @@ import { ensureSeeded } from "@/services/seed-service";
 import { Exception } from "@/models";
 
 export async function GET() {
-  const { error } = await requireAuth();
+  const { session, error } = await requireAuth(["Admin", "HR Manager", "Department Manager"]);
   if (error) return error;
 
   await connectDB();
   await ensureSeeded();
 
-  const resolved = await Exception.find({ status: "Resolved" }).sort({ resolvedAt: 1 }).lean();
+  const filter: Record<string, unknown> = { status: "Resolved" };
+  if (session.role === "Department Manager" && session.departmentId) {
+    filter.responsibleDepartmentId = session.departmentId;
+  }
+
+  const resolved = await Exception.find(filter).sort({ resolvedAt: 1 }).lean();
 
   const trend = resolved.map((e) => {
     const start = new Date(e.detectedAt).getTime();

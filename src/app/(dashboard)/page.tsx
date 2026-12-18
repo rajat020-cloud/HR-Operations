@@ -27,6 +27,7 @@ import { statusBadgeClass, severityBadgeClass } from "@/lib/utils";
 import { toast } from "sonner";
 import { format, formatDistanceToNow, isToday, isBefore, addDays } from "date-fns";
 import { useRealtimeRefresh } from "@/components/shared/RealtimeProvider";
+import { PermissionGuard, usePermissions } from "@/components/shared/PermissionGuard";
 
 interface SummaryData {
   kpis: {
@@ -112,6 +113,9 @@ function friendlyActionLabel(action: string): string {
 }
 
 export default function HomeDashboardPage() {
+  const { can, canView } = usePermissions();
+  const canViewEmployees = canView("employees");
+  const canViewAudit = can("view_audit_logs");
   const [userName, setUserName] = useState("there");
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -129,8 +133,8 @@ export default function HomeDashboardPage() {
         fetch("/api/auth/session"),
         fetch("/api/dashboard/summary"),
         fetch("/api/tasks"),
-        fetch("/api/employees"),
-        fetch("/api/audit-logs"),
+        canViewEmployees ? fetch("/api/employees") : Promise.resolve(null),
+        canViewAudit ? fetch("/api/audit-logs") : Promise.resolve(null),
         fetch("/api/ai/daily-briefing", { method: "POST" }),
       ]);
       if (sessRes.ok) {
@@ -142,11 +146,11 @@ export default function HomeDashboardPage() {
         const td = await taskRes.json();
         setTasks(td.tasks || []);
       }
-      if (empRes.ok) {
+      if (empRes && empRes.ok) {
         const ed = await empRes.json();
         setEmployees(ed.employees || []);
       }
-      if (audRes.ok) {
+      if (audRes && audRes.ok) {
         const ad = await audRes.json();
         setActivity(ad.logs || []);
       }
@@ -159,7 +163,7 @@ export default function HomeDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canViewEmployees, canViewAudit]);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,8 +171,8 @@ export default function HomeDashboardPage() {
       fetch("/api/auth/session").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/dashboard/summary").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/tasks").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/employees").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/audit-logs").then((r) => (r.ok ? r.json() : null)),
+      canViewEmployees ? fetch("/api/employees").then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null),
+      canViewAudit ? fetch("/api/audit-logs").then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null),
       fetch("/api/ai/daily-briefing", { method: "POST" }).then((r) => (r.ok ? r.json() : null)),
     ])
       .then(([sessD, sumD, taskD, empD, audD, brD]) => {
@@ -186,7 +190,7 @@ export default function HomeDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canViewEmployees, canViewAudit]);
 
   useRealtimeRefresh(() => {
     loadHome();
@@ -296,6 +300,7 @@ export default function HomeDashboardPage() {
       hint: "Waiting for a decision",
       icon: FileCheck2,
       href: "/action-center?tab=approvals",
+      visible: true,
     },
     {
       label: "Issues Requiring Attention",
@@ -304,6 +309,7 @@ export default function HomeDashboardPage() {
       icon: AlertCircle,
       href: "/exceptions",
       accent: (summary?.kpis.openExceptions ?? 0) > 0 ? "text-amber-500" : undefined,
+      visible: canView("issues"),
     },
     {
       label: "Employees Joining Soon",
@@ -311,6 +317,7 @@ export default function HomeDashboardPage() {
       hint: "Starting within 7 days",
       icon: Users,
       href: "/team",
+      visible: canView("employees"),
     },
     {
       label: "Tasks Due Today",
@@ -319,8 +326,9 @@ export default function HomeDashboardPage() {
       icon: Clock,
       href: "/action-center",
       accent: tasksDueTodayOrOverdue.length > 0 ? "text-red-500" : undefined,
+      visible: true,
     },
-  ];
+  ].filter((c) => c.visible);
 
   const needsAttention = summary?.topExceptions.slice(0, 4) || [];
 
@@ -337,10 +345,12 @@ export default function HomeDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleCheckIssues} disabled={checking}>
-            <RefreshCw className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} />
-            {checking ? "Checking..." : "Check for Pending Issues"}
-          </Button>
+          <PermissionGuard action="scan_issues">
+            <Button variant="outline" size="sm" onClick={handleCheckIssues} disabled={checking}>
+              <RefreshCw className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} />
+              {checking ? "Checking..." : "Check for Pending Issues"}
+            </Button>
+          </PermissionGuard>
           <Link href="/copilot">
             <Button size="sm">
               <Sparkles className="h-3.5 w-3.5" />
@@ -393,7 +403,8 @@ export default function HomeDashboardPage() {
       </Card>
 
       {/* Section A: Needs Your Attention + Section B: Your Pending Tasks */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className={`grid grid-cols-1 ${canView("issues") ? "lg:grid-cols-2" : ""} gap-6`}>
+        <PermissionGuard section="issues">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <div>
@@ -452,6 +463,7 @@ export default function HomeDashboardPage() {
             )}
           </CardContent>
         </Card>
+        </PermissionGuard>
 
         {/* Section B: Your Pending Tasks */}
         <Card>
@@ -505,6 +517,7 @@ export default function HomeDashboardPage() {
       </div>
 
       {/* Section C: Recent Activity */}
+      <PermissionGuard action="view_audit_logs">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Recent Activity</CardTitle>
@@ -535,6 +548,7 @@ export default function HomeDashboardPage() {
           )}
         </CardContent>
       </Card>
+      </PermissionGuard>
 
       {/* Friendly Confirmation Modal */}
       {confirmResolve && (

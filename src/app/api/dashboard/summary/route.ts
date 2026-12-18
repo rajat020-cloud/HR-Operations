@@ -17,15 +17,22 @@ export async function GET() {
   const excFilter: Record<string, unknown> = { status: { $in: unresolvedStatuses } };
   const taskFilter: Record<string, unknown> = {};
 
-  if (session.role === "Employee" && session.employeeId) {
-    wfFilter.employeeId = session.employeeId;
-    excFilter.affectedEmployeeId = session.employeeId;
-    taskFilter.employeeId = session.employeeId;
+  if (session.role === "Employee") {
+    const empScope = session.employeeId || "000000000000000000000000";
+    wfFilter.employeeId = empScope;
+    excFilter.affectedEmployeeId = empScope;
+    taskFilter.employeeId = empScope;
   } else if (session.role === "Department Manager" && session.departmentId) {
     wfFilter.departmentId = session.departmentId;
+    wfFilter.category = { $ne: "Recruitment Process" };
     excFilter.responsibleDepartmentId = session.departmentId;
     taskFilter.departmentId = session.departmentId;
   }
+
+  const approvalFilter =
+    session.role === "Employee"
+      ? { status: "Pending" as const, requestedById: session.userId }
+      : { status: "Pending" as const };
 
   const [
     activeWorkflows,
@@ -43,10 +50,14 @@ export async function GET() {
       .populate("affectedWorkflowId", "title category status")
       .populate("responsibleDepartmentId", "name code")
       .lean(),
-    Exception.find({ status: "Resolved", resolvedAt: { $exists: true } }).lean(),
+    Exception.find(
+      session.role === "Employee"
+        ? { status: "Resolved", affectedEmployeeId: session.employeeId || "000000000000000000000000" }
+        : { status: "Resolved", resolvedAt: { $exists: true } }
+    ).lean(),
     Task.countDocuments({ ...taskFilter, status: "Overdue" }),
     Task.countDocuments({ ...taskFilter, status: "Blocked" }),
-    Approval.countDocuments({ status: "Pending" }),
+    Approval.countDocuments(approvalFilter),
     Department.find().lean(),
   ]);
 

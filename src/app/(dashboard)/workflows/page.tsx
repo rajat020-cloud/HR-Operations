@@ -67,6 +67,7 @@ interface TemplateItem {
 function WorkflowsContent() {
   const { can, canView } = usePermissions();
   const canManageWf = can("manage_workflows");
+  const canManageEmp = can("manage_employees");
   const searchParams = useSearchParams();
   const categoryFilter = searchParams.get("category") || "All";
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
@@ -102,14 +103,14 @@ function WorkflowsContent() {
       const [wfRes, deptRes, empRes, tplRes] = await Promise.all([
         fetch(`/api/workflows?status=${statusFilter}&category=${encodeURIComponent(categoryFilter)}`),
         fetch("/api/departments"),
-        fetch("/api/employees"),
-        fetch("/api/templates"),
+        canManageEmp ? fetch("/api/employees") : Promise.resolve(null),
+        canManageWf ? fetch("/api/templates") : Promise.resolve(null),
       ]);
       const [wfD, deptD, empD, tplD] = await Promise.all([
         wfRes.json(),
         deptRes.json(),
-        empRes.json(),
-        tplRes.json(),
+        empRes ? empRes.json() : Promise.resolve({ employees: [] }),
+        tplRes ? tplRes.json() : Promise.resolve({ templates: [] }),
       ]);
       setWorkflows(wfD.workflows || []);
       setDepartments(deptD.departments || []);
@@ -129,15 +130,15 @@ function WorkflowsContent() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, categoryFilter, wfDeptId, wfTemplateId]);
+  }, [statusFilter, categoryFilter, wfDeptId, wfTemplateId, canManageEmp, canManageWf]);
 
   useEffect(() => {
     let cancelled = false;
     Promise.all([
       fetch(`/api/workflows?status=${statusFilter}&category=${encodeURIComponent(categoryFilter)}`).then((r) => r.json()),
       fetch("/api/departments").then((r) => r.json()),
-      fetch("/api/employees").then((r) => r.json()),
-      fetch("/api/templates").then((r) => r.json()),
+      canManageEmp ? fetch("/api/employees").then((r) => r.json()) : Promise.resolve({ employees: [] }),
+      canManageWf ? fetch("/api/templates").then((r) => r.json()) : Promise.resolve({ templates: [] }),
     ])
       .then(([wfD, deptD, empD, tplD]) => {
         if (cancelled) return;
@@ -151,8 +152,11 @@ function WorkflowsContent() {
           setEmpDeptId(deptD.departments[0]._id);
         }
         if (tplD.templates?.length && !wfTemplateId) {
-          setWfTemplateId(tplD.templates[0]._id);
-          setWfCategory(tplD.templates[0].category);
+          const matchedTpl =
+            tplD.templates.find((t: TemplateItem) => t.category === categoryFilter) ||
+            tplD.templates[0];
+          setWfTemplateId(matchedTpl._id);
+          setWfCategory(matchedTpl.category);
         }
       })
       .catch(() => {
@@ -164,7 +168,7 @@ function WorkflowsContent() {
     return () => {
       cancelled = true;
     };
-  }, [statusFilter, categoryFilter, wfDeptId, wfTemplateId]);
+  }, [statusFilter, categoryFilter, wfDeptId, wfTemplateId, canManageEmp, canManageWf]);
 
   useRealtimeRefresh(() => {
     loadAll();
@@ -473,8 +477,32 @@ function WorkflowsContent() {
             </div>
           ) : workflows.length === 0 ? (
             <Card>
-              <CardContent className="py-12 text-center text-sm text-[var(--muted-foreground)]">
-                No workflows found for this filter.
+              <CardContent className="py-12 text-center space-y-3">
+                <p className="text-sm text-[var(--muted-foreground)]">
+                  {categoryFilter === "New Employee Onboarding"
+                    ? "No employee onboarding workflows have been started yet."
+                    : categoryFilter === "Recruitment Process"
+                      ? "No recruitment workflows have been started yet."
+                      : "No workflows found for this filter."}
+                </p>
+                {canManageWf && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const matched = templates.find((t) => t.category === categoryFilter);
+                      if (matched) {
+                        setWfTemplateId(matched._id);
+                        setWfCategory(matched.category);
+                      }
+                      setShowCreateWf(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {categoryFilter === "New Employee Onboarding"
+                      ? "Start Employee Onboarding"
+                      : "Create Workflow"}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
